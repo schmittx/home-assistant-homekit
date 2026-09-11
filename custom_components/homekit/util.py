@@ -128,12 +128,14 @@ from .custom_devices.const import (
     CONF_ACCESSORY_INFO_SERIAL_NUMBER,
     CONF_INPUT_DEVICE_TYPE,
     CONF_INPUT_SOURCE_TYPE,
+    CONF_LINKED_CARBON_MONOXIDE_SENSOR,
     CONF_LINKED_LIGHT,
     CONF_LINKED_LIGHT_COLOR,
     CONF_LINKED_LIGHT_LASER,
     CONF_LINKED_LOW_BATTERY_SENSOR,
     CONF_LINKED_MEDIA_PLAYER,
     CONF_LINKED_OCCUPANCY_SENSOR,
+    CONF_LINKED_SMOKE_SENSOR,
     CONF_LINKED_TAMPER_SENSOR,
     CONF_SERVICE_NAME_PREFIX,
     CONF_SOURCE,
@@ -143,6 +145,9 @@ from .custom_devices.const import (
     DEVICE_AEOTEC_LEAK_SENSOR,
     DEVICE_BROADLINK_REMOTE,
     DEVICE_HATCH_REST_PLUS,
+    DEVICE_KIDDE_CARBON_MONOXIDE_ALARM,
+    DEVICE_KIDDE_SMOKE_ALARM,
+    DEVICE_KIDDE_SMOKE_CARBON_MONOXIDE_ALARM,
     DEVICE_RATGDO,
     DEVICE_SMARTTHINGS_BUTTON,
     DEVICE_SMARTTHINGS_LEAK_SENSOR,
@@ -184,6 +189,9 @@ BASIC_INFO_SCHEMA = vol.Schema(
                     DEVICE_AEOTEC_LEAK_SENSOR,
                     DEVICE_BROADLINK_REMOTE,
                     DEVICE_HATCH_REST_PLUS,
+                    DEVICE_KIDDE_CARBON_MONOXIDE_ALARM,
+                    DEVICE_KIDDE_SMOKE_ALARM,
+                    DEVICE_KIDDE_SMOKE_CARBON_MONOXIDE_ALARM,
                     DEVICE_RATGDO,
                     DEVICE_SMARTTHINGS_BUTTON,
                     DEVICE_SMARTTHINGS_LEAK_SENSOR,
@@ -383,6 +391,23 @@ HATCH_REST_PLUS_SCHEMA = DEVICE_SCHEMA.extend(
     }
 )
 
+KIDDE_ALARM_SCHEMA = DEVICE_SCHEMA.extend(
+    {
+        vol.Optional(CONF_LINKED_LOW_BATTERY_SENSOR): cv.entity_domain(
+            binary_sensor.DOMAIN
+        ),
+    }
+)
+
+KIDDE_SMOKE_CARBON_MONOXIDE_ALARM_SCHEMA = KIDDE_ALARM_SCHEMA.extend(
+    {
+        vol.Required(CONF_LINKED_SMOKE_SENSOR): cv.entity_domain(binary_sensor.DOMAIN),
+        vol.Required(CONF_LINKED_CARBON_MONOXIDE_SENSOR): cv.entity_domain(
+            binary_sensor.DOMAIN
+        ),
+    }
+)
+
 RATGDO_SCHEMA = DEVICE_SCHEMA.extend(
     {vol.Optional(CONF_LINKED_OCCUPANCY_SENSOR): cv.entity_domain(binary_sensor.DOMAIN)}
 )
@@ -492,6 +517,15 @@ def validate_entity_config(values: dict) -> dict[str, dict]:
 
             elif device == DEVICE_HATCH_REST_PLUS:
                 config = HATCH_REST_PLUS_SCHEMA(config)
+
+            elif device in [
+                DEVICE_KIDDE_CARBON_MONOXIDE_ALARM,
+                DEVICE_KIDDE_SMOKE_ALARM,
+            ]:
+                config = KIDDE_ALARM_SCHEMA(config)
+
+            elif device == DEVICE_KIDDE_SMOKE_CARBON_MONOXIDE_ALARM:
+                config = KIDDE_SMOKE_CARBON_MONOXIDE_ALARM_SCHEMA(config)
 
             elif device == DEVICE_RATGDO:
                 config = RATGDO_SCHEMA(config)

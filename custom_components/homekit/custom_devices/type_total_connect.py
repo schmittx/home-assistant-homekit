@@ -1,4 +1,4 @@
-"""Class to hold a custom Total Connect security panel accessory."""
+"""Class to hold custom Total Connect security system, contact sensor, and smoke alarm accessories."""
 
 import logging
 
