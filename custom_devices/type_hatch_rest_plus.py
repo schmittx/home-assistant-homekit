@@ -39,25 +39,17 @@ from custom_components.homekit.type_lights import (
 from pyhap.util import callback as pyhap_callback
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ATTR_BRIGHTNESS_PCT,
-    ATTR_COLOR_MODE,
-    ATTR_COLOR_TEMP_KELVIN,
-    ATTR_HS_COLOR,
-    ATTR_RGBW_COLOR,
-    ATTR_RGBWW_COLOR,
-    ATTR_WHITE,
     DOMAIN as LIGHT_DOMAIN,
     ColorMode,
+    LightEntityStateAttribute,
+    LightServiceArgument,
 )
 from homeassistant.components.media_player import (
-    ATTR_MEDIA_VOLUME_LEVEL,
-    ATTR_MEDIA_VOLUME_MUTED,
-    ATTR_SOUND_MODE,
-    ATTR_SOUND_MODE_LIST,
     DOMAIN as MEDIA_PLAYER_DOMAIN,
-    SERVICE_SELECT_SOUND_MODE,
-    SERVICE_VOLUME_MUTE,
+    MediaPlayerEntityCapabilityAttribute,
+    MediaPlayerEntityStateAttribute,
+    MediaPlayerService,
+    MediaPlayerServiceArgument,
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -117,7 +109,9 @@ class HatchRestPlus(HomeAccessory):
             if light_state:
                 self._event_timer: CALLBACK_TYPE | None = None
                 self._pending_events: dict[str, Any] = {}
-                self._previous_color_mode = state.attributes.get(ATTR_COLOR_MODE)
+                self._previous_color_mode = state.attributes.get(
+                    LightEntityStateAttribute.COLOR_MODE
+                )
 
                 light_chars = [
                     CHAR_NAME,
@@ -203,7 +197,7 @@ class HatchRestPlus(HomeAccessory):
                 )
                 self.sources = []
                 source_list = media_player_state.attributes.get(
-                    ATTR_SOUND_MODE_LIST, []
+                    MediaPlayerEntityCapabilityAttribute.SOUND_MODE_LIST, []
                 )
                 if source_list:
                     for source in source_list:
@@ -356,15 +350,15 @@ class HatchRestPlus(HomeAccessory):
 
         state = new_state.state
         attributes = new_state.attributes
-        color_mode = attributes.get(ATTR_COLOR_MODE)
+        color_mode = attributes.get(LightEntityStateAttribute.COLOR_MODE)
         self.light_char_on.set_value(int(state == STATE_ON))
         color_mode_changed = self._previous_color_mode != color_mode
         self._previous_color_mode = color_mode
 
         # Handle brightness
-        if (brightness := attributes.get(ATTR_BRIGHTNESS)) is not None and isinstance(
-            brightness, (int, float)
-        ):
+        if (
+            brightness := attributes.get(LightEntityStateAttribute.BRIGHTNESS)
+        ) is not None and isinstance(brightness, (int, float)):
             brightness = round(brightness / 255 * 100, 0)
             # The homeassistant component might report its brightness as 0 but is
             # not off. But 0 is a special value in homekit. When you turn on a
@@ -384,12 +378,12 @@ class HatchRestPlus(HomeAccessory):
 
         # Handle Color - color must always be set before color temperature
         # or the iOS UI will not display it correctly.
-        if color_temp := attributes.get(ATTR_COLOR_TEMP_KELVIN):
+        if color_temp := attributes.get(LightEntityStateAttribute.COLOR_TEMP_KELVIN):
             hue, saturation = color_temperature_to_hs(color_temp)
         elif color_mode == ColorMode.WHITE:
             hue, saturation = 0, 0
         elif (
-            (hue_sat := attributes.get(ATTR_HS_COLOR))
+            (hue_sat := attributes.get(LightEntityStateAttribute.HS_COLOR))
             and isinstance(hue_sat, (list, tuple))
             and len(hue_sat) == 2
         ):
@@ -435,7 +429,9 @@ class HatchRestPlus(HomeAccessory):
         # Handle active input
         if self.sources:
             index = None
-            source_name = new_state.attributes.get(ATTR_SOUND_MODE)
+            source_name = new_state.attributes.get(
+                MediaPlayerEntityStateAttribute.SOUND_MODE
+            )
             _LOGGER.debug(
                 "%s: Set current input to %s", self.linked_media_player, source_name
             )
@@ -453,11 +449,15 @@ class HatchRestPlus(HomeAccessory):
                 self.audio_char_input_source.set_value(0)
 
         # Handle mute state
-        mute = bool(new_state.attributes.get(ATTR_MEDIA_VOLUME_MUTED))
+        mute = bool(
+            new_state.attributes.get(MediaPlayerEntityStateAttribute.MEDIA_VOLUME_MUTED)
+        )
         self.speaker_char_mute.set_value(mute)
 
         # Handle volume level
-        volume_level = new_state.attributes.get(ATTR_MEDIA_VOLUME_LEVEL)
+        volume_level = new_state.attributes.get(
+            MediaPlayerEntityStateAttribute.MEDIA_VOLUME_LEVEL
+        )
         if isinstance(volume_level, (float, int)):
             volume = int(volume_level * 100)
             _LOGGER.debug(
@@ -523,7 +523,7 @@ class HatchRestPlus(HomeAccessory):
             bright_val = round(
                 ((brightness_pct or self.light_char_brightness.value) * 255) / 100
             )
-            params[ATTR_WHITE] = bright_val
+            params[LightServiceArgument.WHITE] = bright_val
 
         elif CHAR_HUE in char_values or CHAR_SATURATION in char_values:
             hue_sat = (
@@ -532,14 +532,14 @@ class HatchRestPlus(HomeAccessory):
             )
             _LOGGER.debug("%s: Set hs_color to %s", self.linked_light, hue_sat)
             events.append(f"set color at {hue_sat}")
-            params[ATTR_HS_COLOR] = hue_sat
+            params[LightServiceArgument.HS_COLOR] = hue_sat
 
         if (
             brightness_pct
-            and ATTR_RGBWW_COLOR not in params
-            and ATTR_RGBW_COLOR not in params
+            and LightServiceArgument.RGBWW_COLOR not in params
+            and LightServiceArgument.RGBW_COLOR not in params
         ):
-            params[ATTR_BRIGHTNESS_PCT] = brightness_pct
+            params[LightServiceArgument.BRIGHTNESS_PCT] = brightness_pct
 
         _LOGGER.debug(
             "Calling light service with params: %s -> %s", char_values, params
@@ -557,8 +557,13 @@ class HatchRestPlus(HomeAccessory):
         """Send input set value if call came from HomeKit."""
         _LOGGER.debug("%s: Set current input to %s", self.linked_media_player, value)
         source = self.sources[value][CONF_SOURCE]
-        params = {ATTR_ENTITY_ID: self.linked_media_player, ATTR_SOUND_MODE: source}
-        self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_SELECT_SOUND_MODE, params)
+        params = {
+            ATTR_ENTITY_ID: self.linked_media_player,
+            MediaPlayerServiceArgument.SOUND_MODE: source,
+        }
+        self.async_call_service(
+            MEDIA_PLAYER_DOMAIN, MediaPlayerService.SELECT_SOUND_MODE, params
+        )
 
     def _set_speaker_mute(self, value):
         """Move switch state to value if call came from HomeKit."""
@@ -569,16 +574,18 @@ class HatchRestPlus(HomeAccessory):
         )
         params = {
             ATTR_ENTITY_ID: self.linked_media_player,
-            ATTR_MEDIA_VOLUME_MUTED: value,
+            MediaPlayerServiceArgument.IS_VOLUME_MUTED: value,
         }
-        self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_MUTE, params)
+        self.async_call_service(
+            MEDIA_PLAYER_DOMAIN, MediaPlayerService.VOLUME_MUTE, params
+        )
 
     def _set_speaker_volume(self, value):
         """Send volume step value if call came from HomeKit."""
         _LOGGER.debug("%s: Set volume to %s", self.linked_media_player, value)
         params = {
             ATTR_ENTITY_ID: self.linked_media_player,
-            ATTR_MEDIA_VOLUME_LEVEL: value,
+            MediaPlayerServiceArgument.VOLUME_LEVEL: value,
         }
         self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_SET, params)
 

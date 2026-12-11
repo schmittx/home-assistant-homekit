@@ -7,13 +7,12 @@ from pyhap.characteristic import Characteristic
 from pyhap.const import CATEGORY_SWITCH
 
 from homeassistant.components.media_player import (
-    ATTR_INPUT_SOURCE,
-    ATTR_INPUT_SOURCE_LIST,
-    ATTR_MEDIA_VOLUME_LEVEL,
-    ATTR_MEDIA_VOLUME_MUTED,
     DOMAIN as MEDIA_PLAYER_DOMAIN,
-    SERVICE_SELECT_SOURCE,
+    MediaPlayerEntityCapabilityAttribute,
     MediaPlayerEntityFeature,
+    MediaPlayerEntityStateAttribute,
+    MediaPlayerService,
+    MediaPlayerServiceArgument,
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -207,7 +206,10 @@ class MediaPlayer(HomeAccessory):
         _LOGGER.debug(
             '%s: Set switch state for "toggle_mute" to %s', self.entity_id, value
         )
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_MEDIA_VOLUME_MUTED: value}
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.IS_VOLUME_MUTED: value,
+        }
         self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_MUTE, params)
 
     @callback
@@ -242,7 +244,11 @@ class MediaPlayer(HomeAccessory):
             play_stop_char.set_value(hk_state)
 
         if toggle_mute_char := self.chars[FEATURE_TOGGLE_MUTE]:
-            mute_state = bool(new_state.attributes.get(ATTR_MEDIA_VOLUME_MUTED))
+            mute_state = bool(
+                new_state.attributes.get(
+                    MediaPlayerEntityStateAttribute.MEDIA_VOLUME_MUTED
+                )
+            )
             _LOGGER.debug(
                 '%s: Set current state for "toggle_mute" to %s',
                 self.entity_id,
@@ -259,8 +265,8 @@ class TelevisionMediaPlayer(RemoteInputSelectAccessory):
         """Initialize a Television Media Player accessory object."""
         super().__init__(
             MediaPlayerEntityFeature.SELECT_SOURCE,
-            ATTR_INPUT_SOURCE,
-            ATTR_INPUT_SOURCE_LIST,
+            MediaPlayerEntityStateAttribute.INPUT_SOURCE,
+            MediaPlayerEntityCapabilityAttribute.INPUT_SOURCE_LIST,
             *args,
             **kwargs,
         )
@@ -326,13 +332,19 @@ class TelevisionMediaPlayer(RemoteInputSelectAccessory):
         _LOGGER.debug(
             '%s: Set switch state for "toggle_mute" to %s', self.entity_id, value
         )
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_MEDIA_VOLUME_MUTED: value}
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.IS_VOLUME_MUTED: value,
+        }
         self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_MUTE, params)
 
     def set_volume(self, value: bool) -> None:
         """Send volume step value if call came from HomeKit."""
         _LOGGER.debug("%s: Set volume to %s", self.entity_id, value)
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_MEDIA_VOLUME_LEVEL: value}
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.VOLUME_LEVEL: value,
+        }
         self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_SET, params)
 
     def set_volume_step(self, value: bool) -> None:
@@ -347,8 +359,13 @@ class TelevisionMediaPlayer(RemoteInputSelectAccessory):
         """Send input set value if call came from HomeKit."""
         _LOGGER.debug("%s: Set current input to %s", self.entity_id, value)
         source_name = self._mapped_sources[self.sources[value]]
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_INPUT_SOURCE: source_name}
-        self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_SELECT_SOURCE, params)
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.SOURCE: source_name,
+        }
+        self.async_call_service(
+            MEDIA_PLAYER_DOMAIN, MediaPlayerService.SELECT_SOURCE, params
+        )
 
     @override
     def set_remote_key(self, value: int) -> None:
@@ -394,7 +411,11 @@ class TelevisionMediaPlayer(RemoteInputSelectAccessory):
 
         # Set mute state
         if CHAR_VOLUME_SELECTOR in self.chars_speaker:
-            current_mute_state = bool(new_state.attributes.get(ATTR_MEDIA_VOLUME_MUTED))
+            current_mute_state = bool(
+                new_state.attributes.get(
+                    MediaPlayerEntityStateAttribute.MEDIA_VOLUME_MUTED
+                )
+            )
             _LOGGER.debug(
                 "%s: Set current mute state to %s",
                 self.entity_id,

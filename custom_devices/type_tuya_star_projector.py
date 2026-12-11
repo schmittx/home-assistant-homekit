@@ -20,16 +20,10 @@ from custom_components.homekit.type_lights import CHANGE_COALESCE_TIME_WINDOW
 from pyhap.util import callback as pyhap_callback
 
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ATTR_BRIGHTNESS_PCT,
-    ATTR_COLOR_MODE,
-    ATTR_COLOR_TEMP_KELVIN,
-    ATTR_HS_COLOR,
-    ATTR_RGBW_COLOR,
-    ATTR_RGBWW_COLOR,
-    ATTR_WHITE,
     DOMAIN as LIGHT_DOMAIN,
     ColorMode,
+    LightEntityStateAttribute,
+    LightServiceArgument,
 )
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.const import (
@@ -96,7 +90,7 @@ class TuyaStarProjector(HomeAccessory):
                 self._color_event_timer: CALLBACK_TYPE | None = None
                 self._color_pending_events: dict[str, Any] = {}
                 self._color_previous_color_mode = color_state.attributes.get(
-                    ATTR_COLOR_MODE
+                    LightEntityStateAttribute.COLOR_MODE
                 )
 
                 color_chars = [
@@ -148,7 +142,7 @@ class TuyaStarProjector(HomeAccessory):
                 self._laser_event_timer: CALLBACK_TYPE | None = None
                 self._laser_pending_events: dict[str, Any] = {}
                 self._laser_previous_color_mode = laser_state.attributes.get(
-                    ATTR_COLOR_MODE
+                    LightEntityStateAttribute.COLOR_MODE
                 )
 
                 laser_chars = [
@@ -229,15 +223,15 @@ class TuyaStarProjector(HomeAccessory):
 
         state = new_state.state
         attributes = new_state.attributes
-        color_mode = attributes.get(ATTR_COLOR_MODE)
+        color_mode = attributes.get(LightEntityStateAttribute.COLOR_MODE)
         self.color_char_on.set_value(int(state == STATE_ON))
         color_mode_changed = self._color_previous_color_mode != color_mode
         self._color_previous_color_mode = color_mode
 
         # Handle brightness
-        if (brightness := attributes.get(ATTR_BRIGHTNESS)) is not None and isinstance(
-            brightness, (int, float)
-        ):
+        if (
+            brightness := attributes.get(LightEntityStateAttribute.BRIGHTNESS)
+        ) is not None and isinstance(brightness, (int, float)):
             brightness = round(brightness / 255 * 100, 0)
             # The homeassistant component might report its brightness as 0 but is
             # not off. But 0 is a special value in homekit. When you turn on a
@@ -257,12 +251,12 @@ class TuyaStarProjector(HomeAccessory):
 
         # Handle Color - color must always be set before color temperature
         # or the iOS UI will not display it correctly.
-        if color_temp := attributes.get(ATTR_COLOR_TEMP_KELVIN):
+        if color_temp := attributes.get(LightEntityStateAttribute.COLOR_TEMP_KELVIN):
             hue, saturation = color_temperature_to_hs(color_temp)
         elif color_mode == ColorMode.WHITE:
             hue, saturation = 0, 0
         elif (
-            (hue_sat := attributes.get(ATTR_HS_COLOR))
+            (hue_sat := attributes.get(LightEntityStateAttribute.HS_COLOR))
             and isinstance(hue_sat, (list, tuple))
             and len(hue_sat) == 2
         ):
@@ -286,15 +280,15 @@ class TuyaStarProjector(HomeAccessory):
 
         state = new_state.state
         attributes = new_state.attributes
-        color_mode = attributes.get(ATTR_COLOR_MODE)
+        color_mode = attributes.get(LightEntityStateAttribute.COLOR_MODE)
         self.laser_char_on.set_value(int(state == STATE_ON))
         color_mode_changed = self._laser_previous_color_mode != color_mode
         self._laser_previous_color_mode = color_mode
 
         # Handle brightness
-        if (brightness := attributes.get(ATTR_BRIGHTNESS)) is not None and isinstance(
-            brightness, (int, float)
-        ):
+        if (
+            brightness := attributes.get(LightEntityStateAttribute.BRIGHTNESS)
+        ) is not None and isinstance(brightness, (int, float)):
             brightness = round(brightness / 255 * 100, 0)
             # The homeassistant component might report its brightness as 0 but is
             # not off. But 0 is a special value in homekit. When you turn on a
@@ -401,7 +395,7 @@ class TuyaStarProjector(HomeAccessory):
             bright_val = round(
                 ((brightness_pct or self.color_char_brightness.value) * 255) / 100
             )
-            params[ATTR_WHITE] = bright_val
+            params[LightServiceArgument.WHITE] = bright_val
 
         elif CHAR_HUE in char_values or CHAR_SATURATION in char_values:
             hue_sat = (
@@ -410,14 +404,14 @@ class TuyaStarProjector(HomeAccessory):
             )
             _LOGGER.debug("%s: Set hs_color to %s", self.linked_light_color, hue_sat)
             events.append(f"set color at {hue_sat}")
-            params[ATTR_HS_COLOR] = hue_sat
+            params[LightServiceArgument.HS_COLOR] = hue_sat
 
         if (
             brightness_pct
-            and ATTR_RGBWW_COLOR not in params
-            and ATTR_RGBW_COLOR not in params
+            and LightServiceArgument.RGBWW_COLOR not in params
+            and LightServiceArgument.RGBW_COLOR not in params
         ):
-            params[ATTR_BRIGHTNESS_PCT] = brightness_pct
+            params[LightServiceArgument.BRIGHTNESS_PCT] = brightness_pct
 
         _LOGGER.debug(
             "Calling light service with params: %s -> %s", char_values, params
@@ -459,10 +453,10 @@ class TuyaStarProjector(HomeAccessory):
 
         if (
             brightness_pct
-            and ATTR_RGBWW_COLOR not in params
-            and ATTR_RGBW_COLOR not in params
+            and LightServiceArgument.RGBWW_COLOR not in params
+            and LightServiceArgument.RGBW_COLOR not in params
         ):
-            params[ATTR_BRIGHTNESS_PCT] = brightness_pct
+            params[LightServiceArgument.BRIGHTNESS_PCT] = brightness_pct
 
         _LOGGER.debug(
             "Calling light service with params: %s -> %s", char_values, params

@@ -6,27 +6,16 @@ from typing import Any, override
 from pyhap.const import CATEGORY_THERMOSTAT
 
 from homeassistant.components.climate import (
-    ATTR_CURRENT_HUMIDITY,
-    ATTR_CURRENT_TEMPERATURE,
-    ATTR_HUMIDITY,
-    ATTR_HVAC_ACTION,
-    ATTR_HVAC_MODE,
-    ATTR_HVAC_MODES,
-    ATTR_MAX_HUMIDITY,
-    ATTR_MAX_TEMP,
-    ATTR_MIN_HUMIDITY,
-    ATTR_MIN_TEMP,
-    ATTR_TARGET_TEMP_HIGH,
-    ATTR_TARGET_TEMP_LOW,
     DEFAULT_MAX_HUMIDITY,
     DEFAULT_MIN_HUMIDITY,
     DOMAIN as CLIMATE_DOMAIN,
     FAN_AUTO,
     FAN_ON,
-    SERVICE_SET_HUMIDITY,
-    SERVICE_SET_HVAC_MODE as SERVICE_SET_HVAC_MODE_THERMOSTAT,
-    SERVICE_SET_TEMPERATURE as SERVICE_SET_TEMPERATURE_THERMOSTAT,
+    ClimateEntityCapabilityAttribute,
     ClimateEntityFeature,
+    ClimateEntityStateAttribute,
+    ClimateService,
+    ClimateServiceArgument,
     HVACAction,
     HVACMode,
 )
@@ -162,15 +151,21 @@ class Thermostat(HomeKitClimateAccessory):
         assert state
         hc_min_temp, hc_max_temp = self.get_temperature_range(state)
         # The common climate reload attributes are added by the base class.
-        self._reload_on_change_attrs.append(ATTR_MIN_HUMIDITY)
+        self._reload_on_change_attrs.append(
+            ClimateEntityCapabilityAttribute.MIN_HUMIDITY
+        )
 
         # Add additional characteristics if auto mode is supported
         self.chars: list[str] = []
 
         attributes = state.attributes
         min_humidity, _ = get_min_max(
-            attributes.get(ATTR_MIN_HUMIDITY, DEFAULT_MIN_HUMIDITY),
-            attributes.get(ATTR_MAX_HUMIDITY, DEFAULT_MAX_HUMIDITY),
+            attributes.get(
+                ClimateEntityCapabilityAttribute.MIN_HUMIDITY, DEFAULT_MIN_HUMIDITY
+            ),
+            attributes.get(
+                ClimateEntityCapabilityAttribute.MAX_HUMIDITY, DEFAULT_MAX_HUMIDITY
+            ),
         )
         features = attributes.get(ATTR_SUPPORTED_FEATURES, 0)
 
@@ -180,7 +175,7 @@ class Thermostat(HomeKitClimateAccessory):
             )
 
         if (
-            ATTR_CURRENT_HUMIDITY in attributes
+            ClimateEntityStateAttribute.CURRENT_HUMIDITY in attributes
             or features & ClimateEntityFeature.TARGET_HUMIDITY
         ):
             self.chars.append(CHAR_CURRENT_HUMIDITY)
@@ -271,7 +266,7 @@ class Thermostat(HomeKitClimateAccessory):
             self.fan_chars.append(CHAR_SWING_MODE)
 
         if self.fan_chars:
-            if attributes.get(ATTR_HVAC_ACTION) is not None:
+            if attributes.get(ClimateEntityStateAttribute.HVAC_ACTION) is not None:
                 self.fan_chars.append(CHAR_CURRENT_FAN_STATE)
             self._configure_fan_service(serv_thermostat)
 
@@ -307,7 +302,7 @@ class Thermostat(HomeKitClimateAccessory):
                 # and hope for the best.
                 hc_target_temp = char_values.get(CHAR_TARGET_TEMPERATURE)
                 hc_current_temp = temperature_attribute_to_homekit(
-                    state, ATTR_CURRENT_TEMPERATURE, self._unit
+                    state, ClimateEntityStateAttribute.CURRENT_TEMPERATURE, self._unit
                 )
                 hc_fallback_order = HC_HEAT_COOL_PREFER_HEAT
                 if (
@@ -329,19 +324,21 @@ class Thermostat(HomeKitClimateAccessory):
                         self.char_target_heat_cool.value = target_hc = hc_fallback
                         break
 
-            params[ATTR_HVAC_MODE] = self.hc_homekit_to_hass[target_hc]
+            params[ClimateServiceArgument.HVAC_MODE] = self.hc_homekit_to_hass[
+                target_hc
+            ]
             events.append(
                 f"{CHAR_TARGET_HEATING_COOLING} to"
                 f" {char_values[CHAR_TARGET_HEATING_COOLING]}"
             )
             # Many integrations do not actually implement `hvac_mode` for the
-            # `SERVICE_SET_TEMPERATURE_THERMOSTAT` service so we
-            # made a call to `SERVICE_SET_HVAC_MODE_THERMOSTAT`
-            # before calling `SERVICE_SET_TEMPERATURE_THERMOSTAT`
+            # `ClimateService.SET_TEMPERATURE` service so we
+            # made a call to `ClimateService.SET_HVAC_MODE`
+            # before calling `ClimateService.SET_TEMPERATURE`
             # to ensure the device is in the right mode before setting the temp.
             self.async_call_service(
                 CLIMATE_DOMAIN,
-                SERVICE_SET_HVAC_MODE_THERMOSTAT,
+                ClimateService.SET_HVAC_MODE,
                 params.copy(),
                 ", ".join(events),
             )
@@ -349,7 +346,7 @@ class Thermostat(HomeKitClimateAccessory):
         if CHAR_TARGET_TEMPERATURE in char_values:
             hc_target_temp = char_values[CHAR_TARGET_TEMPERATURE]
             if features & ClimateEntityFeature.TARGET_TEMPERATURE:
-                service = SERVICE_SET_TEMPERATURE_THERMOSTAT
+                service = ClimateService.SET_TEMPERATURE
                 temperature = self._temperature_to_states(hc_target_temp)
                 events.append(
                     f"{CHAR_TARGET_TEMPERATURE} to"
@@ -380,7 +377,7 @@ class Thermostat(HomeKitClimateAccessory):
         ):
             assert self.char_cooling_thresh_temp
             assert self.char_heating_thresh_temp
-            service = SERVICE_SET_TEMPERATURE_THERMOSTAT
+            service = ClimateService.SET_TEMPERATURE
             new_high = char_values.get(CHAR_COOLING_THRESHOLD_TEMPERATURE)
             new_low = char_values.get(CHAR_HEATING_THRESHOLD_TEMPERATURE)
             if new_high is not None:
@@ -411,7 +408,10 @@ class Thermostat(HomeKitClimateAccessory):
     def _configure_hvac_modes(self, state: State) -> None:
         """Configure target mode characteristics."""
         # This cannot be none OR an empty list
-        hc_modes = state.attributes.get(ATTR_HVAC_MODES) or DEFAULT_HVAC_MODES
+        hc_modes = (
+            state.attributes.get(ClimateEntityCapabilityAttribute.HVAC_MODES)
+            or DEFAULT_HVAC_MODES
+        )
         # Determine available modes for this entity,
         # Prefer HEAT_COOL over AUTO and COOL over FAN_ONLY, DRY
         #
@@ -439,9 +439,12 @@ class Thermostat(HomeKitClimateAccessory):
     def set_target_humidity(self, value: float) -> None:
         """Set target humidity to value if call came from HomeKit."""
         _LOGGER.debug("%s: Set target humidity to %d", self.entity_id, value)
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_HUMIDITY: value}
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            ClimateServiceArgument.HUMIDITY: value,
+        }
         self.async_call_service(
-            CLIMATE_DOMAIN, SERVICE_SET_HUMIDITY, params, f"{value}{PERCENTAGE}"
+            CLIMATE_DOMAIN, ClimateService.SET_HUMIDITY, params, f"{value}{PERCENTAGE}"
         )
 
     @callback
@@ -466,7 +469,7 @@ class Thermostat(HomeKitClimateAccessory):
                 )
 
         # Set current operation mode for supported thermostats
-        if hvac_action := attributes.get(ATTR_HVAC_ACTION):
+        if hvac_action := attributes.get(ClimateEntityStateAttribute.HVAC_ACTION):
             self.char_current_heat_cool.set_value(
                 HC_HASS_TO_HOMEKIT_ACTION.get(hvac_action, HC_HEAT_COOL_OFF)
             )
@@ -476,25 +479,31 @@ class Thermostat(HomeKitClimateAccessory):
         # Update current humidity
         if CHAR_CURRENT_HUMIDITY in self.chars:
             assert self.char_current_humidity
-            current_humdity = attributes.get(ATTR_CURRENT_HUMIDITY)
+            current_humdity = attributes.get(
+                ClimateEntityStateAttribute.CURRENT_HUMIDITY
+            )
             if isinstance(current_humdity, (int, float)):
                 self.char_current_humidity.set_value(current_humdity)
 
         # Update target humidity
         if CHAR_TARGET_HUMIDITY in self.chars:
             assert self.char_target_humidity
-            target_humdity = attributes.get(ATTR_HUMIDITY)
+            target_humdity = attributes.get(ClimateEntityStateAttribute.TARGET_HUMIDITY)
             if isinstance(target_humdity, (int, float)):
                 self.char_target_humidity.set_value(target_humdity)
 
         # Update threshold temperatures if the characteristics exist
         if self.char_cooling_thresh_temp:
             self._update_temperature_char(
-                self.char_cooling_thresh_temp, new_state, ATTR_TARGET_TEMP_HIGH
+                self.char_cooling_thresh_temp,
+                new_state,
+                ClimateEntityStateAttribute.TARGET_TEMP_HIGH,
             )
         if self.char_heating_thresh_temp:
             self._update_temperature_char(
-                self.char_heating_thresh_temp, new_state, ATTR_TARGET_TEMP_LOW
+                self.char_heating_thresh_temp,
+                new_state,
+                ClimateEntityStateAttribute.TARGET_TEMP_LOW,
             )
 
         # Update target temperature
@@ -509,11 +518,11 @@ class Thermostat(HomeKitClimateAccessory):
             # even if the device does not support it
             hc_hvac_mode = self.char_target_heat_cool.value
             if hc_hvac_mode == HC_HEAT_COOL_HEAT:
-                temp_low = attributes.get(ATTR_TARGET_TEMP_LOW)
+                temp_low = attributes.get(ClimateEntityStateAttribute.TARGET_TEMP_LOW)
                 if isinstance(temp_low, (int, float)):
                     target_temp = self._temperature_to_homekit(temp_low)
             elif hc_hvac_mode == HC_HEAT_COOL_COOL:
-                temp_high = attributes.get(ATTR_TARGET_TEMP_HIGH)
+                temp_high = attributes.get(ClimateEntityStateAttribute.TARGET_TEMP_HIGH)
                 if isinstance(temp_high, (int, float)):
                     target_temp = self._temperature_to_homekit(temp_high)
         if target_temp:
@@ -537,8 +546,8 @@ class WaterHeater(HomeAccessory):
         super().__init__(*args, category=CATEGORY_THERMOSTAT)
         self._reload_on_change_attrs.extend(
             (
-                ATTR_MAX_TEMP,
-                ATTR_MIN_TEMP,
+                ClimateEntityCapabilityAttribute.MAX_TEMP,
+                ClimateEntityCapabilityAttribute.MIN_TEMP,
                 ATTR_OPERATION_LIST,
             )
         )
@@ -671,7 +680,7 @@ class WaterHeater(HomeAccessory):
             self.char_target_temp.set_value(target_temperature)
 
         current_temperature = temperature_attribute_to_homekit(
-            new_state, ATTR_CURRENT_TEMPERATURE, self._unit
+            new_state, ClimateEntityStateAttribute.CURRENT_TEMPERATURE, self._unit
         )
         if current_temperature is not None:
             self.char_current_temp.set_value(current_temperature)

@@ -31,13 +31,12 @@ from custom_components.homekit.const import (
 from custom_components.homekit.pyhap.const import CATEGORY_TELEVISION
 
 from homeassistant.components.media_player import (
-    ATTR_INPUT_SOURCE,
-    ATTR_INPUT_SOURCE_LIST,
-    ATTR_MEDIA_VOLUME_LEVEL,
-    ATTR_MEDIA_VOLUME_MUTED,
     DOMAIN as MEDIA_PLAYER_DOMAIN,
-    SERVICE_SELECT_SOURCE,
+    MediaPlayerEntityCapabilityAttribute,
     MediaPlayerEntityFeature,
+    MediaPlayerEntityStateAttribute,
+    MediaPlayerService,
+    MediaPlayerServiceArgument,
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
@@ -98,7 +97,9 @@ class SonyBRAVIA(HomeAccessory):
         features = state.attributes.get(ATTR_SUPPORTED_FEATURES, 0)
 
         self.sources = []
-        source_list = state.attributes.get(ATTR_INPUT_SOURCE_LIST, [])
+        source_list = state.attributes.get(
+            MediaPlayerEntityCapabilityAttribute.INPUT_SOURCE_LIST, []
+        )
         if source_list:
             for source in source_list:
                 self.sources.append(
@@ -269,15 +270,23 @@ class SonyBRAVIA(HomeAccessory):
         """Send input set value if call came from HomeKit."""
         _LOGGER.debug("%s: Set current input to %s", self.entity_id, value)
         source = self.sources[value][CONF_SOURCE]
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_INPUT_SOURCE: source}
-        self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_SELECT_SOURCE, params)
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.SOURCE: source,
+        }
+        self.async_call_service(
+            MEDIA_PLAYER_DOMAIN, MediaPlayerService.SELECT_SOURCE, params
+        )
 
     def set_mute(self, value):
         """Move switch state to value if call came from HomeKit."""
         _LOGGER.debug(
             '%s: Set switch state for "toggle_mute" to %s', self.entity_id, value
         )
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_MEDIA_VOLUME_MUTED: value}
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.IS_VOLUME_MUTED: value,
+        }
         self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_MUTE, params)
 
     def set_remote_key(self, value):
@@ -292,7 +301,10 @@ class SonyBRAVIA(HomeAccessory):
     def set_volume(self, value):
         """Send volume step value if call came from HomeKit."""
         _LOGGER.debug("%s: Set volume to %s", self.entity_id, value)
-        params = {ATTR_ENTITY_ID: self.entity_id, ATTR_MEDIA_VOLUME_LEVEL: value}
+        params = {
+            ATTR_ENTITY_ID: self.entity_id,
+            MediaPlayerServiceArgument.VOLUME_LEVEL: value,
+        }
         self.async_call_service(MEDIA_PLAYER_DOMAIN, SERVICE_VOLUME_SET, params)
 
     def set_volume_step(self, value):
@@ -314,7 +326,9 @@ class SonyBRAVIA(HomeAccessory):
         # Handle active input
         if self.sources:
             index = None
-            source_name = new_state.attributes.get(ATTR_INPUT_SOURCE)
+            source_name = new_state.attributes.get(
+                MediaPlayerEntityStateAttribute.INPUT_SOURCE
+            )
             _LOGGER.debug("%s: Set current input to %s", self.entity_id, source_name)
             for _index, source in enumerate(self.sources):
                 if source_name == source[CONF_SOURCE]:
@@ -330,12 +344,16 @@ class SonyBRAVIA(HomeAccessory):
                 self.char_input_source.set_value(0)
 
         # Handle mute state
-        mute = bool(new_state.attributes.get(ATTR_MEDIA_VOLUME_MUTED))
+        mute = bool(
+            new_state.attributes.get(MediaPlayerEntityStateAttribute.MEDIA_VOLUME_MUTED)
+        )
         self.char_mute.set_value(mute)
 
         # Handle volume level
         if CHAR_VOLUME in self.speaker_chars:
-            volume_level = new_state.attributes.get(ATTR_MEDIA_VOLUME_LEVEL)
+            volume_level = new_state.attributes.get(
+                MediaPlayerEntityStateAttribute.MEDIA_VOLUME_LEVEL
+            )
             if isinstance(volume_level, (float, int)):
                 volume = int(volume_level * 100)
                 _LOGGER.debug(

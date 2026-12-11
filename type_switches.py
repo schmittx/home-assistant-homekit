@@ -14,19 +14,18 @@ from pyhap.const import (
 
 from homeassistant.components import button, input_button
 from homeassistant.components.input_number import (
-    ATTR_VALUE as INPUT_NUMBER_ATTR_VALUE,
     CONF_MAX as INPUT_NUMBER_CONF_MAX,
     CONF_MIN as INPUT_NUMBER_CONF_MIN,
     CONF_STEP as INPUT_NUMBER_CONF_STEP,
     DOMAIN as INPUT_NUMBER_DOMAIN,
-    SERVICE_SET_VALUE as INPUT_NUMBER_SERVICE_SET_VALUE,
+    InputNumberService,
+    InputNumberServiceArgument,
 )
 from homeassistant.components.input_select import ATTR_OPTIONS, SERVICE_SELECT_OPTION
 from homeassistant.components.lawn_mower import (
     DOMAIN as LAWN_MOWER_DOMAIN,
-    SERVICE_DOCK,
-    SERVICE_START_MOWING,
     LawnMowerActivity,
+    LawnMowerService,
 )
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.components.vacuum import (
@@ -265,7 +264,7 @@ class LawnMower(Switch):
         state = self.hass.states.get(self.entity_id)
         assert state
 
-        service = SERVICE_START_MOWING if value else SERVICE_DOCK
+        service = LawnMowerService.START_MOWING if value else LawnMowerService.DOCK
         self.async_call_service(
             LAWN_MOWER_DOMAIN, service, {ATTR_ENTITY_ID: self.entity_id}
         )
@@ -403,10 +402,10 @@ class ValveBase(HomeAccessory):
         _LOGGER.debug("%s: Set default run time to %s", self.entity_id, value)
         self.async_call_service(
             INPUT_NUMBER_DOMAIN,
-            INPUT_NUMBER_SERVICE_SET_VALUE,
+            InputNumberService.SET_VALUE,
             {
                 ATTR_ENTITY_ID: self.linked_duration_entity,
-                INPUT_NUMBER_ATTR_VALUE: value,
+                InputNumberServiceArgument.VALUE: value,
             },
             value,
         )
