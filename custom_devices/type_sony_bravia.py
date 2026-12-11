@@ -294,8 +294,7 @@ class SonyBRAVIA(HomeAccessory):
         _LOGGER.debug("%s: Set remote key to %s", self.entity_id, value)
         domain = MEDIA_PLAYER_KEYS[value][0]
         service = MEDIA_PLAYER_KEYS[value][1]
-        params = MEDIA_PLAYER_KEYS[value][2]
-        params.update({ATTR_ENTITY_ID: self.entity_id})
+        params = {**MEDIA_PLAYER_KEYS[value][2], ATTR_ENTITY_ID: self.entity_id}
         self.async_call_service(domain, service, params)
 
     def set_volume(self, value):

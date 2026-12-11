@@ -50,9 +50,15 @@ class AeotecLeakSensor(HomeAccessory):
                 self.linked_tamper_sensor,
             )
             tamper_sensor_state = self.hass.states.get(self.linked_tamper_sensor)
-            assert tamper_sensor_state
             if tamper_sensor_state:
                 leak_chars.append(CHAR_STATUS_TAMPERED)
+            else:
+                _LOGGER.warning(
+                    "%s: Tamper sensor %s not found",
+                    self.entity_id,
+                    self.linked_tamper_sensor,
+                )
+                self.linked_tamper_sensor = None
 
         serv_leak = self.add_preload_service(
             SERV_LEAK_SENSOR,
