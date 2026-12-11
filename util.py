@@ -5,14 +5,15 @@ import io
 import ipaddress
 import logging
 import os
+from pathlib import Path
 import re
 import secrets
 import socket
 from typing import Any, cast
 
+import probatio
 from pyhap.accessory import Accessory
 import pyqrcode
-import voluptuous as vol
 
 from homeassistant.components import (
     binary_sensor,
@@ -180,11 +181,11 @@ VALID_VIDEO_CODECS = [
 ]
 VALID_AUDIO_CODECS = [AUDIO_CODEC_OPUS, VIDEO_CODEC_COPY]
 
-BASIC_INFO_SCHEMA = vol.Schema(
+BASIC_INFO_SCHEMA = probatio.Schema(
     {
-        vol.Optional(CONF_DEVICE): vol.All(
+        probatio.Optional(CONF_DEVICE): probatio.All(
             cv.string,
-            vol.In(
+            probatio.In(
                 (
                     DEVICE_AEOTEC_LEAK_SENSOR,
                     DEVICE_BROADLINK_REMOTE,
@@ -203,15 +204,15 @@ BASIC_INFO_SCHEMA = vol.Schema(
                 )
             ),
         ),
-        vol.Optional(CONF_NAME): cv.string,
-        vol.Optional(CONF_ACCESSORY_INFO_MANUFACTURER): cv.string,
-        vol.Optional(CONF_ACCESSORY_INFO_MODEL): cv.string,
-        vol.Optional(CONF_ACCESSORY_INFO_SERIAL_NUMBER): cv.string,
-        vol.Optional(CONF_LINKED_BATTERY_SENSOR): cv.entity_domain(sensor.DOMAIN),
-        vol.Optional(CONF_LINKED_BATTERY_CHARGING_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_NAME): cv.string,
+        probatio.Optional(CONF_ACCESSORY_INFO_MANUFACTURER): cv.string,
+        probatio.Optional(CONF_ACCESSORY_INFO_MODEL): cv.string,
+        probatio.Optional(CONF_ACCESSORY_INFO_SERIAL_NUMBER): cv.string,
+        probatio.Optional(CONF_LINKED_BATTERY_SENSOR): cv.entity_domain(sensor.DOMAIN),
+        probatio.Optional(CONF_LINKED_BATTERY_CHARGING_SENSOR): cv.entity_domain(
             binary_sensor.DOMAIN
         ),
-        vol.Optional(
+        probatio.Optional(
             CONF_LOW_BATTERY_THRESHOLD, default=DEFAULT_LOW_BATTERY_THRESHOLD
         ): cv.positive_int,
     }
@@ -219,79 +220,87 @@ BASIC_INFO_SCHEMA = vol.Schema(
 
 DEVICE_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_SERVICE_NAME_PREFIX): cv.string,
+        probatio.Optional(CONF_SERVICE_NAME_PREFIX): cv.string,
     }
 )
 
 FEATURE_SCHEMA = BASIC_INFO_SCHEMA.extend(
-    {vol.Optional(CONF_FEATURE_LIST, default=None): cv.ensure_list}
+    {probatio.Optional(CONF_FEATURE_LIST, default=None): probatio.EnsureList()}
 )
 
 CAMERA_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_STREAM_ADDRESS): vol.All(ipaddress.ip_address, cv.string),
-        vol.Optional(CONF_STREAM_SOURCE): cv.string,
-        vol.Optional(CONF_AUDIO_CODEC, default=DEFAULT_AUDIO_CODEC): vol.In(
+        probatio.Optional(CONF_STREAM_ADDRESS): probatio.All(
+            ipaddress.ip_address, cv.string
+        ),
+        probatio.Optional(CONF_STREAM_SOURCE): cv.string,
+        probatio.Optional(CONF_AUDIO_CODEC, default=DEFAULT_AUDIO_CODEC): probatio.In(
             VALID_AUDIO_CODECS
         ),
-        vol.Optional(CONF_SUPPORT_AUDIO, default=DEFAULT_SUPPORT_AUDIO): cv.boolean,
-        vol.Optional(CONF_MAX_WIDTH, default=DEFAULT_MAX_WIDTH): cv.positive_int,
-        vol.Optional(CONF_MAX_HEIGHT, default=DEFAULT_MAX_HEIGHT): cv.positive_int,
-        vol.Optional(CONF_MAX_FPS, default=DEFAULT_MAX_FPS): cv.positive_int,
-        vol.Optional(CONF_AUDIO_MAP, default=DEFAULT_AUDIO_MAP): cv.string,
-        vol.Optional(CONF_VIDEO_MAP, default=DEFAULT_VIDEO_MAP): cv.string,
-        vol.Optional(CONF_STREAM_COUNT, default=DEFAULT_STREAM_COUNT): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=10)
-        ),
-        vol.Optional(CONF_VIDEO_CODEC, default=DEFAULT_VIDEO_CODEC): vol.In(
+        probatio.Optional(
+            CONF_SUPPORT_AUDIO, default=DEFAULT_SUPPORT_AUDIO
+        ): cv.boolean,
+        probatio.Optional(CONF_MAX_WIDTH, default=DEFAULT_MAX_WIDTH): cv.positive_int,
+        probatio.Optional(CONF_MAX_HEIGHT, default=DEFAULT_MAX_HEIGHT): cv.positive_int,
+        probatio.Optional(CONF_MAX_FPS, default=DEFAULT_MAX_FPS): cv.positive_int,
+        probatio.Optional(CONF_AUDIO_MAP, default=DEFAULT_AUDIO_MAP): cv.string,
+        probatio.Optional(CONF_VIDEO_MAP, default=DEFAULT_VIDEO_MAP): cv.string,
+        probatio.Optional(
+            CONF_STREAM_COUNT, default=DEFAULT_STREAM_COUNT
+        ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=10)),
+        probatio.Optional(CONF_VIDEO_CODEC, default=DEFAULT_VIDEO_CODEC): probatio.In(
             VALID_VIDEO_CODECS
         ),
-        vol.Optional(CONF_VIDEO_PROFILE_NAMES, default=DEFAULT_VIDEO_PROFILE_NAMES): [
-            cv.string
-        ],
-        vol.Optional(
+        probatio.Optional(
+            CONF_VIDEO_PROFILE_NAMES, default=DEFAULT_VIDEO_PROFILE_NAMES
+        ): [cv.string],
+        probatio.Optional(
             CONF_AUDIO_PACKET_SIZE, default=DEFAULT_AUDIO_PACKET_SIZE
         ): cv.positive_int,
-        vol.Optional(
+        probatio.Optional(
             CONF_VIDEO_PACKET_SIZE, default=DEFAULT_VIDEO_PACKET_SIZE
         ): cv.positive_int,
-        vol.Optional(CONF_LINKED_MOTION_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_MOTION_SENSOR): cv.entity_domain(
             [binary_sensor.DOMAIN, EVENT_DOMAIN]
         ),
-        vol.Optional(CONF_LINKED_DOORBELL_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_DOORBELL_SENSOR): cv.entity_domain(
             [binary_sensor.DOMAIN, EVENT_DOMAIN]
         ),
     }
 )
 
 HUMIDIFIER_SCHEMA = BASIC_INFO_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_HUMIDITY_SENSOR): cv.entity_domain(sensor.DOMAIN)}
+    {probatio.Optional(CONF_LINKED_HUMIDITY_SENSOR): cv.entity_domain(sensor.DOMAIN)}
 )
 
 FAN_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_TYPE, default=TYPE_FAN): vol.All(
+        probatio.Optional(CONF_TYPE, default=TYPE_FAN): probatio.All(
             cv.string,
-            vol.In(
+            probatio.In(
                 (
                     TYPE_FAN,
                     TYPE_AIR_PURIFIER,
                 )
             ),
         ),
-        vol.Optional(CONF_LINKED_HUMIDITY_SENSOR): cv.entity_domain(sensor.DOMAIN),
-        vol.Optional(CONF_LINKED_PM25_SENSOR): cv.entity_domain(sensor.DOMAIN),
-        vol.Optional(CONF_LINKED_TEMPERATURE_SENSOR): cv.entity_domain(sensor.DOMAIN),
-        vol.Optional(CONF_LINKED_FILTER_CHANGE_INDICATION): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_HUMIDITY_SENSOR): cv.entity_domain(sensor.DOMAIN),
+        probatio.Optional(CONF_LINKED_PM25_SENSOR): cv.entity_domain(sensor.DOMAIN),
+        probatio.Optional(CONF_LINKED_TEMPERATURE_SENSOR): cv.entity_domain(
+            sensor.DOMAIN
+        ),
+        probatio.Optional(CONF_LINKED_FILTER_CHANGE_INDICATION): cv.entity_domain(
             binary_sensor.DOMAIN
         ),
-        vol.Optional(CONF_LINKED_FILTER_LIFE_LEVEL): cv.entity_domain(sensor.DOMAIN),
+        probatio.Optional(CONF_LINKED_FILTER_LIFE_LEVEL): cv.entity_domain(
+            sensor.DOMAIN
+        ),
     }
 )
 
 COVER_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_LINKED_OBSTRUCTION_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_OBSTRUCTION_SENSOR): cv.entity_domain(
             binary_sensor.DOMAIN
         )
     }
@@ -300,9 +309,9 @@ COVER_SCHEMA = BASIC_INFO_SCHEMA.extend(
 # No default so an unset type keeps the automatic Thermostat/HeaterCooler routing.
 CLIMATE_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_TYPE): vol.All(
+        probatio.Optional(CONF_TYPE): probatio.All(
             cv.string,
-            vol.In(
+            probatio.In(
                 (
                     TYPE_HEATER_COOLER,
                     TYPE_THERMOSTAT,
@@ -313,22 +322,22 @@ CLIMATE_SCHEMA = BASIC_INFO_SCHEMA.extend(
 )
 
 CODE_SCHEMA = BASIC_INFO_SCHEMA.extend(
-    {vol.Optional(ATTR_CODE, default=None): vol.Any(None, cv.string)}
+    {probatio.Optional(ATTR_CODE, default=None): probatio.Any(None, cv.string)}
 )
 
 LOCK_SCHEMA = CODE_SCHEMA.extend(
     {
-        vol.Optional(CONF_LINKED_DOORBELL_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_DOORBELL_SENSOR): cv.entity_domain(
             [binary_sensor.DOMAIN, EVENT_DOMAIN]
         ),
     }
 )
 
-MEDIA_PLAYER_SCHEMA = vol.Schema(
+MEDIA_PLAYER_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_FEATURE): vol.All(
+        probatio.Required(CONF_FEATURE): probatio.All(
             cv.string,
-            vol.In(
+            probatio.In(
                 (
                     FEATURE_ON_OFF,
                     FEATURE_PLAY_PAUSE,
@@ -342,9 +351,9 @@ MEDIA_PLAYER_SCHEMA = vol.Schema(
 
 SWITCH_TYPE_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_TYPE, default=TYPE_SWITCH): vol.All(
+        probatio.Optional(CONF_TYPE, default=TYPE_SWITCH): probatio.All(
             cv.string,
-            vol.In(
+            probatio.In(
                 (
                     TYPE_FAUCET,
                     TYPE_OUTLET,
@@ -355,45 +364,55 @@ SWITCH_TYPE_SCHEMA = BASIC_INFO_SCHEMA.extend(
                 )
             ),
         ),
-        vol.Optional(CONF_LINKED_VALVE_DURATION): cv.entity_domain(input_number.DOMAIN),
-        vol.Optional(CONF_LINKED_VALVE_END_TIME): cv.entity_domain(sensor.DOMAIN),
+        probatio.Optional(CONF_LINKED_VALVE_DURATION): cv.entity_domain(
+            input_number.DOMAIN
+        ),
+        probatio.Optional(CONF_LINKED_VALVE_END_TIME): cv.entity_domain(sensor.DOMAIN),
     }
 )
 
 SENSOR_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_THRESHOLD_CO): vol.Any(None, cv.positive_int),
-        vol.Optional(CONF_THRESHOLD_CO2): vol.Any(None, cv.positive_int),
+        probatio.Optional(CONF_THRESHOLD_CO): probatio.Any(None, cv.positive_int),
+        probatio.Optional(CONF_THRESHOLD_CO2): probatio.Any(None, cv.positive_int),
     }
 )
 
 VALVE_SCHEMA = BASIC_INFO_SCHEMA.extend(
     {
-        vol.Optional(CONF_LINKED_VALVE_DURATION): cv.entity_domain(input_number.DOMAIN),
-        vol.Optional(CONF_LINKED_VALVE_END_TIME): cv.entity_domain(sensor.DOMAIN),
+        probatio.Optional(CONF_LINKED_VALVE_DURATION): cv.entity_domain(
+            input_number.DOMAIN
+        ),
+        probatio.Optional(CONF_LINKED_VALVE_END_TIME): cv.entity_domain(sensor.DOMAIN),
     }
 )
 
 # Custom Schema
 
 AEOTEC_LEAK_SENSOR_SCHEMA = DEVICE_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_TAMPER_SENSOR): cv.entity_domain(binary_sensor.DOMAIN)}
+    {
+        probatio.Optional(CONF_LINKED_TAMPER_SENSOR): cv.entity_domain(
+            binary_sensor.DOMAIN
+        )
+    }
 )
 
 BROADLINK_REMOTE_SCHEMA = DEVICE_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_HUMIDITY_SENSOR): cv.entity_domain(sensor.DOMAIN)}
+    {probatio.Optional(CONF_LINKED_HUMIDITY_SENSOR): cv.entity_domain(sensor.DOMAIN)}
 )
 
 HATCH_REST_PLUS_SCHEMA = DEVICE_SCHEMA.extend(
     {
-        vol.Required(CONF_LINKED_LIGHT): cv.entity_domain(light.DOMAIN),
-        vol.Required(CONF_LINKED_MEDIA_PLAYER): cv.entity_domain(media_player.DOMAIN),
+        probatio.Required(CONF_LINKED_LIGHT): cv.entity_domain(light.DOMAIN),
+        probatio.Required(CONF_LINKED_MEDIA_PLAYER): cv.entity_domain(
+            media_player.DOMAIN
+        ),
     }
 )
 
 KIDDE_ALARM_SCHEMA = DEVICE_SCHEMA.extend(
     {
-        vol.Optional(CONF_LINKED_LOW_BATTERY_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_LOW_BATTERY_SENSOR): cv.entity_domain(
             binary_sensor.DOMAIN
         ),
     }
@@ -401,52 +420,62 @@ KIDDE_ALARM_SCHEMA = DEVICE_SCHEMA.extend(
 
 KIDDE_SMOKE_CARBON_MONOXIDE_ALARM_SCHEMA = KIDDE_ALARM_SCHEMA.extend(
     {
-        vol.Required(CONF_LINKED_SMOKE_SENSOR): cv.entity_domain(binary_sensor.DOMAIN),
-        vol.Required(CONF_LINKED_CARBON_MONOXIDE_SENSOR): cv.entity_domain(
+        probatio.Required(CONF_LINKED_SMOKE_SENSOR): cv.entity_domain(
+            binary_sensor.DOMAIN
+        ),
+        probatio.Required(CONF_LINKED_CARBON_MONOXIDE_SENSOR): cv.entity_domain(
             binary_sensor.DOMAIN
         ),
     }
 )
 
 RATGDO_SCHEMA = DEVICE_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_OCCUPANCY_SENSOR): cv.entity_domain(binary_sensor.DOMAIN)}
+    {
+        probatio.Optional(CONF_LINKED_OCCUPANCY_SENSOR): cv.entity_domain(
+            binary_sensor.DOMAIN
+        )
+    }
 )
 
 SMARTTHINGS_BUTTON_SCHEMA = DEVICE_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_TEMPERATURE_SENSOR): cv.entity_domain(sensor.DOMAIN)}
+    {probatio.Optional(CONF_LINKED_TEMPERATURE_SENSOR): cv.entity_domain(sensor.DOMAIN)}
 )
 
 SMARTTHINGS_LEAK_SENSOR_SCHEMA = DEVICE_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_TEMPERATURE_SENSOR): cv.entity_domain(sensor.DOMAIN)}
+    {probatio.Optional(CONF_LINKED_TEMPERATURE_SENSOR): cv.entity_domain(sensor.DOMAIN)}
 )
 
-SONY_BRAVIA_SOURCE_CONFIG_SCHEMA = vol.Schema(
+SONY_BRAVIA_SOURCE_CONFIG_SCHEMA = probatio.Schema(
     {
-        vol.Required(CONF_SOURCE): cv.string,
-        vol.Optional(
+        probatio.Required(CONF_SOURCE): cv.string,
+        probatio.Optional(
             CONF_INPUT_DEVICE_TYPE, default=DEFAULT_INPUT_DEVICE_TYPE
-        ): vol.All(cv.string, vol.In(INPUT_DEVICE_TYPES.keys())),
-        vol.Optional(
+        ): probatio.All(cv.string, probatio.In(INPUT_DEVICE_TYPES.keys())),
+        probatio.Optional(
             CONF_INPUT_SOURCE_TYPE, default=DEFAULT_INPUT_SOURCE_TYPE
-        ): vol.All(cv.string, vol.In(INPUT_SOURCE_TYPES.keys())),
+        ): probatio.All(cv.string, probatio.In(INPUT_SOURCE_TYPES.keys())),
     }
 )
 
 SONY_BRAVIA_SCHEMA = DEVICE_SCHEMA.extend(
     {
-        vol.Optional(CONF_SOURCE_CONFIG, default=[]): vol.All(
-            cv.ensure_list, [SONY_BRAVIA_SOURCE_CONFIG_SCHEMA]
+        probatio.Optional(CONF_SOURCE_CONFIG, default=[]): probatio.All(
+            probatio.EnsureList(), [SONY_BRAVIA_SOURCE_CONFIG_SCHEMA]
         ),
     }
 )
 
 TOTAL_CONNECT_SCHEMA = DEVICE_SCHEMA.extend(
-    {vol.Optional(CONF_LINKED_TAMPER_SENSOR): cv.entity_domain(binary_sensor.DOMAIN)}
+    {
+        probatio.Optional(CONF_LINKED_TAMPER_SENSOR): cv.entity_domain(
+            binary_sensor.DOMAIN
+        )
+    }
 )
 
 TOTAL_CONNECT_SENSOR_SCHEMA = TOTAL_CONNECT_SCHEMA.extend(
     {
-        vol.Optional(CONF_LINKED_LOW_BATTERY_SENSOR): cv.entity_domain(
+        probatio.Optional(CONF_LINKED_LOW_BATTERY_SENSOR): cv.entity_domain(
             binary_sensor.DOMAIN
         )
     }
@@ -454,8 +483,8 @@ TOTAL_CONNECT_SENSOR_SCHEMA = TOTAL_CONNECT_SCHEMA.extend(
 
 TUYA_STAR_PROJECTOR_SCHEMA = DEVICE_SCHEMA.extend(
     {
-        vol.Optional(CONF_LINKED_LIGHT_COLOR): cv.entity_domain(light.DOMAIN),
-        vol.Optional(CONF_LINKED_LIGHT_LASER): cv.entity_domain(light.DOMAIN),
+        probatio.Optional(CONF_LINKED_LIGHT_COLOR): cv.entity_domain(light.DOMAIN),
+        probatio.Optional(CONF_LINKED_LIGHT_LASER): cv.entity_domain(light.DOMAIN),
     }
 )
 
@@ -493,10 +522,10 @@ HOMEKIT_CHAR_TRANSLATIONS = {
 }
 
 
-def validate_entity_config(values: dict) -> dict[str, dict]:
+def validate_entity_config(values: dict) -> dict[str, dict]:  # noqa: C901
     """Validate config entry for CONF_ENTITY."""
     if not isinstance(values, dict):
-        raise vol.Invalid("expected a dictionary")
+        raise probatio.Invalid("expected a dictionary")
 
     entities = {}
     for entity_id, config in values.items():
@@ -504,7 +533,9 @@ def validate_entity_config(values: dict) -> dict[str, dict]:
         domain, _ = split_entity_id(entity)
 
         if not isinstance(config, dict):
-            raise vol.Invalid(f"The configuration for {entity} must be a dictionary.")
+            raise probatio.Invalid(
+                f"The configuration for {entity} must be a dictionary."
+            )
 
         device = config.get(CONF_DEVICE)
 
@@ -564,7 +595,9 @@ def validate_entity_config(values: dict) -> dict[str, dict]:
                 params = MEDIA_PLAYER_SCHEMA(feature)
                 key = params.pop(CONF_FEATURE)
                 if key in feature_list:
-                    raise vol.Invalid(f"A feature can be added only once for {entity}")
+                    raise probatio.Invalid(
+                        f"A feature can be added only once for {entity}"
+                    )
                 feature_list[key] = params
             config[CONF_FEATURE_LIST] = feature_list
 
@@ -832,8 +865,7 @@ def remove_state_files_for_entry_id(hass: HomeAssistant, entry_id: str) -> None:
         get_aid_storage_fullpath_for_entry_id(hass, entry_id),
         get_iid_storage_fullpath_for_entry_id(hass, entry_id),
     ):
-        if os.path.exists(path):
-            os.unlink(path)
+        Path(path).unlink(missing_ok=True)
 
 
 def _get_test_socket() -> socket.socket:
