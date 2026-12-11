@@ -1,7 +1,7 @@
 """This module contains constants used by other modules."""
 
 MAJOR_VERSION = 5
-MINOR_VERSION = 0
+MINOR_VERSION = 2
 PATCH_VERSION = 0
 __short_version__ = f"{MAJOR_VERSION}.{MINOR_VERSION}"
 __version__ = f"{__short_version__}.{PATCH_VERSION}"
@@ -10,6 +10,11 @@ BASE_UUID = "-0000-1000-8000-0026BB765291"
 
 # ### Misc ###
 STANDALONE_AID = 1  # Standalone accessory ID (i.e. not bridged)
+
+# iOS terminates a connection whose response takes longer than 10 seconds,
+# so the server only allows itself 9 to leave time to answer. The stream
+# services size their delegate hook timeouts after it.
+RESPONSE_TIMEOUT = 9
 
 # ### Default values ###
 DEFAULT_CONFIG_VERSION = 1
@@ -50,12 +55,14 @@ CATEGORY_FAUCET = 29
 CATEGORY_SHOWER_HEAD = 30
 CATEGORY_TELEVISION = 31
 CATEGORY_TARGET_CONTROLLER = 32  # Remote Controller
+CATEGORY_AUDIO_RECEIVER = 34  # Audio Receiver
 
 
 # ### HAP Permissions ###
 HAP_PERMISSION_HIDDEN = "hd"
 HAP_PERMISSION_NOTIFY = "ev"
 HAP_PERMISSION_READ = "pr"
+HAP_PERMISSION_TIMED_WRITE = "tw"
 HAP_PERMISSION_WRITE = "pw"
 HAP_PERMISSION_WRITE_RESPONSE = "wr"
 
@@ -86,7 +93,7 @@ HAP_PROTOCOL_SHORT_VERSION = "1.1"
 
 # Status codes for underlying HAP calls
 class HAP_SERVER_STATUS:
-    """HAP Server Status."""
+    """HAP server status."""
 
     SUCCESS = 0
     INSUFFICIENT_PRIVILEGES = -70401
@@ -103,7 +110,7 @@ class HAP_SERVER_STATUS:
 
 
 class HAP_PERMISSIONS:
-    """HAP Permissions."""
+    """HAP permissions."""
 
     USER = b"\x00"
     ADMIN = b"\x01"
